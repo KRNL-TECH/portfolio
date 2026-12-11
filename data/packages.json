@@ -1,0 +1,50 @@
+[
+  {
+    "id": "starter",
+    "name": "Starter",
+    "posts": 8,
+    "reels": 2,
+    "priceMonthly": "",
+    "price3Months": "",
+    "popular": false,
+    "features": [
+      "Content plan and monthly calendar",
+      "Post and reel design",
+      "Captions, hashtags and scheduling",
+      "Replies to your comments and messages",
+      "Monthly performance report"
+    ]
+  },
+  {
+    "id": "growth",
+    "name": "Growth",
+    "posts": 12,
+    "reels": 4,
+    "priceMonthly": "",
+    "price3Months": "",
+    "popular": true,
+    "features": [
+      "Everything in Starter",
+      "Reel scripts and creative ideas",
+      "Priority replies to messages and comments",
+      "Ad campaign setup and tracking",
+      "Detailed monthly report with recommendations"
+    ]
+  },
+  {
+    "id": "pro",
+    "name": "Pro",
+    "posts": 20,
+    "reels": 8,
+    "priceMonthly": "",
+    "price3Months": "",
+    "popular": false,
+    "features": [
+      "Everything in Growth",
+      "Daily community management (comments and DMs)",
+      "Paid ads management",
+      "Content for multiple platforms",
+      "Dedicated account manager"
+    ]
+  }
+]

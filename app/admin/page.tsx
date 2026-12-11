@@ -6,7 +6,8 @@ type Project = { id: string; title: string; desc: string; category?: string; ima
 type Member = { id: string; name: string; role: string; photo?: string };
 type Status = "checking" | "out" | "in";
 type Service = { id: string; title: string; desc: string };
-type Tab = "projects" | "team" | "services";
+type Pkg = { id: string; name: string; posts: number; reels: number; priceMonthly?: string; price3Months?: string; features: string[]; popular?: boolean };
+type Tab = "projects" | "team" | "services" | "packages";
 
 async function shrink(file: File, square = false): Promise<Blob> {
   const bmp = await createImageBitmap(file);
@@ -37,6 +38,8 @@ export default function AdminPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [team, setTeam] = useState<Member[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [packages, setPackages] = useState<Pkg[]>([]);
+  const [editing, setEditing] = useState<Pkg | null>(null);
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,10 +47,11 @@ export default function AdminPage() {
   const [formKey, setFormKey] = useState(0);
 
   async function loadAll() {
-    const [p, t, sv] = await Promise.all([fetch("/api/projects"), fetch("/api/team"), fetch("/api/services")]);
+    const [p, t, sv, pk] = await Promise.all([fetch("/api/projects"), fetch("/api/team"), fetch("/api/services"), fetch("/api/packages")]);
     setProjects((await p.json()).projects || []);
     setTeam((await t.json()).team || []);
     setServices((await sv.json()).services || []);
+    setPackages((await pk.json()).packages || []);
   }
 
   useEffect(() => {
@@ -62,16 +66,30 @@ export default function AdminPage() {
       .catch(() => setStatus("out"));
   }, []);
 
-  function applyList(d: { projects?: Project[]; team?: Member[]; services?: Service[] }) {
+  function applyList(d: { projects?: Project[]; team?: Member[]; services?: Service[]; packages?: Pkg[] }) {
     if (tab === "projects") setProjects(d.projects || []);
     else if (tab === "team") setTeam(d.team || []);
-    else setServices(d.services || []);
+    else if (tab === "services") setServices(d.services || []);
+    else setPackages(d.packages || []);
+  }
+
+  function startEdit(pk: Pkg) {
+    setEditing(pk);
+    setMsg("");
+    setFormKey((k) => k + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setFormKey((k) => k + 1);
   }
 
   const labelOf = (id?: string) => services.find((x) => x.id === id)?.title ?? "";
 
   function switchTab(t: Tab) {
     setTab(t);
+    setEditing(null);
     setMsg("");
     setFile(null);
     setFormKey((k) => k + 1);
@@ -110,15 +128,19 @@ export default function AdminPage() {
       const fd = new FormData(e.currentTarget);
       fd.delete("image");
       if (file) fd.set("image", await shrink(file, tab === "team"), "photo.jpg");
-      const r = await fetch(`/api/${tab}`, { method: "POST", body: fd });
+      const r =
+        tab === "packages" && editing
+          ? await fetch(`/api/packages/${editing.id}`, { method: "PUT", body: fd })
+          : await fetch(`/api/${tab}`, { method: "POST", body: fd });
       const text = await r.text();
-      let d: { error?: string; projects?: Project[]; team?: Member[]; services?: Service[] } = {};
+      let d: { error?: string; projects?: Project[]; team?: Member[]; services?: Service[]; packages?: Pkg[] } = {};
       try { d = JSON.parse(text); } catch {}
       if (!r.ok) throw new Error(d.error || `خطأ ${r.status}: ${text.slice(0, 120)}`);
       applyList(d);
       setFile(null);
       setFormKey((k) => k + 1);
-      setMsg("✓ اتضاف");
+      setMsg(editing ? "✓ اتحفظ" : "✓ اتضاف");
+      setEditing(null);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "حصل خطأ");
     } finally {
@@ -145,7 +167,7 @@ export default function AdminPage() {
     if (!confirm(`مسح "${label}"؟`)) return;
     const r = await fetch(`/api/${tab}/${id}`, { method: "DELETE" });
     const text = await r.text();
-    let d: { error?: string; projects?: Project[]; team?: Member[]; services?: Service[] } = {};
+    let d: { error?: string; projects?: Project[]; team?: Member[]; services?: Service[]; packages?: Pkg[] } = {};
     try { d = JSON.parse(text); } catch {}
     if (!r.ok) return setMsg(d.error || `خطأ ${r.status}: ${text.slice(0, 120)}`);
     applyList(d);
@@ -175,6 +197,7 @@ export default function AdminPage() {
 
   const isTeam = tab === "team";
   const isServices = tab === "services";
+  const isPackages = tab === "packages";
   const tabBtn = (t: Tab, label: string) => (
     <button
       onClick={() => switchTab(t)}
@@ -197,14 +220,15 @@ export default function AdminPage() {
         </div>
       </div>
 
-      <div className="mb-8 flex gap-2">
+      <div className="mb-8 flex flex-wrap gap-2">
         {tabBtn("projects", "الأعمال")}
         {tabBtn("services", "الخدمات")}
+        {tabBtn("packages", "باقات السوشيال")}
         {tabBtn("team", "التيم (من نحن)")}
       </div>
 
       <form key={formKey} onSubmit={add} className="mb-10 space-y-4 rounded-2xl border border-white/10 bg-white/5 p-6">
-        <h2 className="font-semibold">{isTeam ? "إضافة عضو" : isServices ? "إضافة خدمة" : "إضافة مشروع"}</h2>
+        <h2 className="font-semibold">{isTeam ? "إضافة عضو" : isServices ? "إضافة خدمة" : isPackages ? (editing ? `تعديل باقة: ${editing.name}` : "إضافة باقة") : "إضافة مشروع"}</h2>
         {isTeam ? (
           <>
             <input name="name" className={input} placeholder="الاسم" maxLength={60} required />
@@ -214,6 +238,29 @@ export default function AdminPage() {
           <>
             <input name="title" className={input} placeholder="اسم الخدمة (مثلاً: تصوير منتجات)" maxLength={60} required />
             <textarea name="desc" className={input} placeholder="وصف قصير للخدمة" maxLength={200} rows={3} required />
+          </>
+        ) : isPackages ? (
+          <>
+            <input name="name" className={input} placeholder="اسم الباقة (مثلاً Starter)" maxLength={60} defaultValue={editing?.name} required />
+            <div className="grid grid-cols-2 gap-4">
+              <input name="posts" type="number" min={0} max={999} className={input} placeholder="عدد البوستات في الشهر" defaultValue={editing?.posts} required />
+              <input name="reels" type="number" min={0} max={999} className={input} placeholder="عدد الريلز في الشهر" defaultValue={editing?.reels} required />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <input name="priceMonthly" className={input} placeholder="سعر الشهر (مثلاً 3,500 EGP)" maxLength={40} defaultValue={editing?.priceMonthly} />
+              <input name="price3Months" className={input} placeholder="سعر 3 شهور" maxLength={40} defaultValue={editing?.price3Months} />
+            </div>
+            <textarea
+              name="features"
+              className={input}
+              rows={6}
+              placeholder={"مميزات الباقة، كل ميزة في سطر (بالإنجليزي)\nReplies to your messages\nMonthly report"}
+              defaultValue={editing?.features.join("\n")}
+            />
+            <label className="flex items-center gap-2 text-sm text-white/80">
+              <input type="checkbox" name="popular" defaultChecked={editing?.popular} /> الباقة الأكثر طلباً (Most popular)
+            </label>
+            <p className="text-xs text-white/40">لو سيبت الأسعار فاضية، الموقع بيكتب "Contact us for pricing".</p>
           </>
         ) : (
           <>
@@ -228,7 +275,7 @@ export default function AdminPage() {
             <input name="link" className={input} placeholder="لينك المشروع (اختياري) https://..." dir="ltr" />
           </>
         )}
-        {!isServices && <div>
+        {(tab === "projects" || tab === "team") && <div>
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
@@ -239,20 +286,38 @@ export default function AdminPage() {
             {isTeam ? "الصورة بتتقص مربعة وتتصغّر تلقائياً (اختيارية)." : "الصورة بتتصغّر تلقائياً قبل الرفع (اختيارية)."}
           </p>
         </div>}
-        <button className={button} disabled={busy}>{busy ? "جاري الإضافة..." : "إضافة"}</button>
+        <div className="flex items-center gap-4">
+          <button className={button} disabled={busy}>{busy ? "جاري الحفظ..." : editing ? "حفظ التعديل" : "إضافة"}</button>
+          {editing && (
+            <button type="button" onClick={cancelEdit} className="text-sm text-white/60 hover:text-white">إلغاء التعديل</button>
+          )}
+        </div>
         {msg && <p className={"text-sm " + (msg.startsWith("✓") ? "text-accent" : "text-red-400")}>{msg}</p>}
       </form>
 
       <h2 className="mb-4 font-semibold">
-        {isTeam ? `أعضاء التيم (${team.length})` : isServices ? `الخدمات (${services.length})` : `المشاريع الحالية (${projects.length})`}
+        {isTeam ? `أعضاء التيم (${team.length})` : isServices ? `الخدمات (${services.length})` : isPackages ? `الباقات (${packages.length})` : `المشاريع الحالية (${projects.length})`}
       </h2>
-      {(isTeam ? team : isServices ? services : projects).length === 0 && (
+      {(isTeam ? team : isServices ? services : isPackages ? packages : projects).length === 0 && (
         <p className="text-sm text-white/50">
           لسه مفيش حاجة محفوظة. الموقع بيعرض بيانات تجريبية لحد ما تضيف أول عنصر.
         </p>
       )}
       <ul className="space-y-3">
-        {isServices
+        {isPackages
+          ? packages.map((pk) => (
+              <li key={pk.id} className="flex items-center gap-4 rounded-xl border border-white/10 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{pk.name}{pk.popular ? " ⭐" : ""}</p>
+                  <p className="truncate text-sm text-white/50">
+                    {pk.posts} بوست · {pk.reels} ريل / شهر{pk.priceMonthly ? ` · ${pk.priceMonthly}` : ""}
+                  </p>
+                </div>
+                <button onClick={() => startEdit(pk)} className="text-sm text-accent hover:opacity-80">تعديل</button>
+                <button onClick={() => remove(pk.id, pk.name)} className="text-sm text-red-400 hover:text-red-300">مسح</button>
+              </li>
+            ))
+          : isServices
           ? services.map((sv) => (
               <li key={sv.id} className="flex items-center gap-4 rounded-xl border border-white/10 p-3">
                 <div className="min-w-0 flex-1">
