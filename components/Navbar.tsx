@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 const links = [
   { id: "services", label: "Services" },
   { id: "work", label: "Our Work" },
+  { id: "packages", label: "Packages" },
   { id: "about", label: "About" },
   { id: "contact", label: "Contact" },
 ];
-
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);

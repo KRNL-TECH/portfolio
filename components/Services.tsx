@@ -21,6 +21,11 @@ export default function Services() {
                 <span className="mb-4 block text-sm font-bold text-cyan-dark">{String(i + 1).padStart(2, "0")}</span>
                 <h3 className="mb-2 text-xl font-bold text-navy">{s.title}</h3>
                 <p className="text-muted">{s.desc}</p>
+                {s.id === "social" && (
+                  <a href="#packages" className="mt-4 inline-block text-sm font-semibold text-cyan-dark">
+                    See packages →
+                  </a>
+                )}
               </SpotlightCard>
             </Reveal>
           ))}

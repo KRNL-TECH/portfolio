@@ -82,6 +82,31 @@ async function loadServices(env) {
   return list;
 }
 
+// باقات السوشيال ميديا الافتراضية (أرقام تقريبية، تتعدل من الأدمن)
+const DEFAULT_PACKAGES = [
+  { id: "starter", name: "Starter", posts: 8, reels: 2, priceMonthly: "", price3Months: "", popular: false,
+    features: ["Content plan and monthly calendar", "Post and reel design", "Captions, hashtags and scheduling", "Replies to your comments and messages", "Monthly performance report"] },
+  { id: "growth", name: "Growth", posts: 12, reels: 4, priceMonthly: "", price3Months: "", popular: true,
+    features: ["Everything in Starter", "Reel scripts and creative ideas", "Priority replies to messages and comments", "Ad campaign setup and tracking", "Detailed monthly report with recommendations"] },
+  { id: "pro", name: "Pro", posts: 20, reels: 8, priceMonthly: "", price3Months: "", popular: false,
+    features: ["Everything in Growth", "Daily community management (comments and DMs)", "Paid ads management", "Content for multiple platforms", "Dedicated account manager"] },
+];
+
+async function loadPackages(env) {
+  let list = await loadList(env, "packages");
+  if (!list) {
+    list = DEFAULT_PACKAGES;
+    await env.DATA.put("packages", JSON.stringify(list));
+  }
+  return list;
+}
+
+async function getList(env, name) {
+  if (name === "services") return loadServices(env);
+  if (name === "packages") return loadPackages(env);
+  return (await loadList(env, name)) || [];
+}
+
 // المجموعات اللي الأدمن بيديرها: projects (الأعمال) و services (الخدمات) و team (من نحن)
 const COLLECTIONS = {
   projects: {
@@ -104,6 +129,31 @@ const COLLECTIONS = {
       const desc = cleanText(form.get("desc"), 200);
       if (!title || !desc) return { error: "اسم الخدمة والوصف مطلوبين" };
       return { item: { title, desc } };
+    },
+  },
+  packages: {
+    imageField: null,
+    addToStart: false,
+    build(form) {
+      const name = cleanText(form.get("name"), 60);
+      const num = (v) => Math.max(0, Math.min(999, parseInt(String(v ?? ""), 10) || 0));
+      const features = String(form.get("features") ?? "")
+        .split("\n")
+        .map((l) => cleanText(l, 120))
+        .filter(Boolean)
+        .slice(0, 12);
+      if (!name) return { error: "اسم الباقة مطلوب" };
+      return {
+        item: {
+          name,
+          posts: num(form.get("posts")),
+          reels: num(form.get("reels")),
+          priceMonthly: cleanText(form.get("priceMonthly"), 40),
+          price3Months: cleanText(form.get("price3Months"), 40),
+          features,
+          popular: form.get("popular") === "on",
+        },
+      };
     },
   },
   team: {
@@ -132,9 +182,10 @@ async function handle(request, env) {
   }
 
   // ---------- عام ----------
-  const listMatch = pathname.match(/^\/api\/(projects|team|services)$/);
+  const listMatch = pathname.match(/^\/api\/(projects|team|services|packages)$/);
   if (listMatch && method === "GET") {
     if (listMatch[1] === "services") return json({ services: await loadServices(env) });
+    if (listMatch[1] === "packages") return json({ packages: await loadPackages(env) });
     return json({ [listMatch[1]]: await loadList(env, listMatch[1]) });
   }
 
@@ -195,6 +246,21 @@ async function handle(request, env) {
     return json({ ok: true, services: list });
   }
 
+  // تعديل باقة
+  const putPkg = pathname.match(/^\/api\/packages\/([A-Za-z0-9-]{1,40})$/);
+  if (putPkg && method === "PUT") {
+    let form;
+    try { form = await request.formData(); } catch { return json({ error: "بيانات غير صالحة" }, 400); }
+    const built = COLLECTIONS.packages.build(form);
+    if (built.error) return json({ error: built.error }, 400);
+    const list = await loadPackages(env);
+    const idx = list.findIndex((x) => x.id === putPkg[1]);
+    if (idx < 0) return json({ error: "not found" }, 404);
+    list[idx] = { id: list[idx].id, ...built.item };
+    await env.DATA.put("packages", JSON.stringify(list));
+    return json({ ok: true, packages: list });
+  }
+
   if (listMatch && method === "POST") {
     const name = listMatch[1];
     const col = COLLECTIONS[name];
@@ -217,7 +283,7 @@ async function handle(request, env) {
       image = `/api/img/${id}`;
     }
 
-    const list = name === "services" ? await loadServices(env) : (await loadList(env, name)) || [];
+    const list = await getList(env, name);
     const item = { id, ...built.item, ...(col.imageField ? { [col.imageField]: image } : {}) };
     if (col.addToStart) list.unshift(item);
     else list.push(item);
@@ -225,10 +291,10 @@ async function handle(request, env) {
     return json({ ok: true, [name]: list });
   }
 
-  const delMatch = pathname.match(/^\/api\/(projects|team|services)\/([A-Za-z0-9-]{1,40})$/);
+  const delMatch = pathname.match(/^\/api\/(projects|team|services|packages)\/([A-Za-z0-9-]{1,40})$/);
   if (delMatch && method === "DELETE") {
     const [, name, id] = delMatch;
-    const current = name === "services" ? await loadServices(env) : (await loadList(env, name)) || [];
+    const current = await getList(env, name);
     const list = current.filter((x) => x.id !== id);
     await env.DATA.put(name, JSON.stringify(list));
     await env.DATA.delete("img:" + id);
